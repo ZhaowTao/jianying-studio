@@ -133,6 +133,55 @@ def resolve(plan):
     return out
 
 
+def stage_materials(draft_path):
+    """把草稿里指向外部的素材拷进 materials/，让草稿自包含。
+
+    pyJianYingDraft 对视频会拷进草稿，对音频只写原始绝对路径。
+    音频一旦挪位置或改名，草稿打开就是哑的，所以这里统一补一遍。
+    """
+    import hashlib
+    import shutil
+
+    if not draft_path:
+        return []
+    info_path = os.path.join(draft_path, "draft_info.json")
+    if not os.path.isfile(info_path):
+        return []
+
+    with open(info_path, encoding="utf-8") as f:
+        data = json.load(f)
+
+    draft_root = os.path.realpath(draft_path)
+    materials_dir = os.path.join(draft_root, "materials")
+    staged = []
+
+    for bucket in ("audios", "videos"):
+        for m in data.get("materials", {}).get(bucket, []):
+            raw = m.get("path") or ""
+            if not raw:
+                continue
+            src = os.path.realpath(os.path.expanduser(raw))
+            if not os.path.isfile(src) or src.startswith(draft_root + os.sep):
+                continue
+            digest = hashlib.sha1()
+            with open(src, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(chunk)
+            name = f"{digest.hexdigest()}{os.path.splitext(src)[1]}"
+            target = os.path.join(materials_dir, name)
+            os.makedirs(materials_dir, exist_ok=True)
+            if not os.path.exists(target):
+                shutil.copy2(src, target)
+            m["path"] = target
+            m["name"] = name
+            staged.append({"track": bucket, "from": src, "to": target})
+
+    if staged:
+        with open(info_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+    return staged
+
+
 def build(plan):
     from jy_wrapper import JyProject  # 延迟导入，dry-run 不需要重依赖
 
@@ -157,7 +206,8 @@ def build(plan):
                     source_start=fmt_time(parse_time(clip.get("source_in", 0))),
                 )
             elif ttype == "audio":
-                jy.add_audio_safe(os.path.expanduser(clip["src"]), at, dur, track_name)
+                # 走上游的 add_media_safe，它会把素材暂存进草稿目录，草稿自包含
+                jy.add_media_safe(os.path.expanduser(clip["src"]), at, dur, track_name)
             elif ttype == "text":
                 jy.add_text_simple(clip["text"], at, dur, track_name,
                                         anim_in=clip.get("anim_in"))
@@ -165,6 +215,26 @@ def build(plan):
                 jy.add_effect_simple(clip["effect"], at, dur, track_name)
 
     result = jy.save()
+
+    # 素材自包含：把外部引用的音频补拷进草稿
+    staged = stage_materials(result.get("draft_path"))
+    if staged:
+        map_dir = os.path.join(ROOT, "work", project["name"])
+        os.makedirs(map_dir, exist_ok=True)
+        map_path = os.path.join(map_dir, "materials_map.json")
+        with open(map_path, "w", encoding="utf-8") as f:
+            json.dump(
+                [
+                    {
+                        "素材": os.path.basename(s["from"]),
+                        "原路径": s["from"],
+                        "草稿内": os.path.basename(s["to"]),
+                    }
+                    for s in staged
+                ],
+                f, ensure_ascii=False, indent=2,
+            )
+        result["staged_materials"] = map_path
 
     export_hint = plan.get("export")
     if export_hint:
