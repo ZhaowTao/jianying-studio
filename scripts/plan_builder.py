@@ -184,6 +184,19 @@ def build(plan):
             )
         result["export_hint"] = hint_path
 
+    # 审片卡：人必须过一遍成片，这里先替他找出该看的地方
+    try:
+        from preflight import build_review  # 延迟导入，避免循环引用
+        md, info = build_review(plan, draft_path=result.get("draft_path"))
+        review_path = os.path.join(ROOT, "work", project["name"], "review.md")
+        os.makedirs(os.path.dirname(review_path), exist_ok=True)
+        with open(review_path, "w", encoding="utf-8") as f:
+            f.write(md)
+        result["review"] = review_path
+        result["review_risks"] = len(info["risks"])
+    except Exception as e:
+        result["review_error"] = f"{type(e).__name__}: {e}"
+
     return result
 
 

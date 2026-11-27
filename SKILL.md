@@ -38,6 +38,8 @@ description: 剪映草稿自动化的计划式工具链。把剪辑意图编译�
 | 配音与配乐 | `rules/audio-voice.md` |
 | 云素材按中文名检索 | `scripts/asset_search.py` + `data/*.csv` |
 | 重点句包装 | `scripts/smart_pack.py` |
+| 审片卡与风险体检 | `scripts/preflight.py` |
+| 版本差异对比 | `scripts/plan_diff.py` |
 | 口播粗剪 | `scripts/smart_rough_cut.py` |
 | 影视解说成片 | `scripts/movie_commentary_builder.py` |
 | 录屏与智能变焦 | `rules/recording.md` + `tools/recording/recorder.py` |

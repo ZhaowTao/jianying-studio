@@ -24,6 +24,12 @@ python3 scripts/plan_builder.py build --plan examples/plan_demo.json
 
 # 5. 从字幕里挑重点句，生成花字计划片段
 python3 scripts/smart_pack.py --srt examples/demo.srt --top 5 --keywords 星布谷地,公测
+
+# 6. 出审片卡，构建时会自动生成在 work/<项目名>/review.md
+python3 scripts/preflight.py --plan examples/plan_demo.json --out work/review.md
+
+# 7. 第二版只对比差异，不用从头审一遍
+python3 scripts/plan_diff.py --old examples/plan_demo.json --new examples/plan_demo_v2.json
 ```
 
 ## 目录
