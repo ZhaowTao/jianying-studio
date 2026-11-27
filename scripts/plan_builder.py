@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""剪辑计划编译器：把 plan.json 校验并执行成剪映草稿。
+
+这一层是本项目对齐官方 Agent 的接口。上游模型只管产出计划，
+执行仍然走确定性的草稿写入，所以同一份计划重放结果一致。
+
+用法：
+    python scripts/plan_builder.py validate --plan plan.json
+    python scripts/plan_builder.py build --plan plan.json --dry-run
+    python scripts/plan_builder.py build --plan plan.json
+
+计划格式见 docs/PLAN_SPEC.md
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+PLAN_VERSION = "0.1"
+TRACK_TYPES = {"video", "audio", "text", "effect"}
+FULL_TIME = re.compile(r"^(\d+):(\d{1,2}):(\d{1,2}(?:\.\d+)?)$")
+SHORT_TIME = re.compile(r"^(\d+(?:\.\d+)?)s$")
+
+
+def parse_time(value):
+    if isinstance(value, (int, float)):
+        return float(value)
+    s = str(value).strip()
+    m = FULL_TIME.match(s)
+    if m:
+        h, mi, se = m.groups()
+        return int(h) * 3600 + int(mi) * 60 + float(se)
+    m = SHORT_TIME.match(s)
+    if m:
+        return float(m.group(1))
+    if re.fullmatch(r"\d+(?:\.\d+)?", s):
+        return float(s)
+    raise ValueError(f"无法解析时间：{value!r}")
+
+
+def fmt_time(sec):
+    if abs(sec - round(sec)) < 1e-6:
+        return f"{int(round(sec))}s"
+    return f"{round(sec, 3):g}s"
+
+
+def validate(plan):
+    errors, warnings = [], []
+    if plan.get("plan_version") != PLAN_VERSION:
+        errors.append(f"plan_version 应为 {PLAN_VERSION}，实际 {plan.get('plan_version')}")
+
+    project = plan.get("project") or {}
+    if not project.get("name"):
+        errors.append("project.name 缺失")
+
+    tracks = plan.get("tracks")
+    if not isinstance(tracks, list) or not tracks:
+        errors.append("tracks 必须是非空数组")
+        return errors, warnings
+
+    for ti, track in enumerate(tracks):
+        ttype = track.get("type")
+        if ttype not in TRACK_TYPES:
+            errors.append(f"tracks[{ti}].type 非法：{ttype}")
+            continue
+        clips = track.get("clips")
+        if not isinstance(clips, list) or not clips:
+            errors.append(f"tracks[{ti}].clips 必须是非空数组")
+            continue
+
+        spans = []
+        for ci, clip in enumerate(clips):
+            where = f"tracks[{ti}].clips[{ci}]"
+            try:
+                at = parse_time(clip.get("at", 0))
+                dur = parse_time(clip.get("duration", 0))
+                if dur <= 0:
+                    errors.append(f"{where}.duration 必须大于 0")
+                spans.append((at, at + dur, where))
+            except ValueError as e:
+                errors.append(f"{where}: {e}")
+                continue
+
+            if ttype in ("video", "audio"):
+                src = clip.get("src")
+                if not src:
+                    errors.append(f"{where}.src 缺失")
+                elif not os.path.exists(os.path.expanduser(src)):
+                    errors.append(f"{where}.src 不存在：{src}")
+            elif ttype == "text":
+                if not str(clip.get("text", "")).strip():
+                    errors.append(f"{where}.text 为空")
+            elif ttype == "effect":
+                if not str(clip.get("effect", "")).strip():
+                    errors.append(f"{where}.effect 为空")
+
+        spans.sort()
+        for (s1, e1, w1), (s2, e2, w2) in zip(spans, spans[1:]):
+            if s2 < e1 - 1e-6:
+                warnings.append(f"同轨重叠：{w1} 与 {w2}，后面的片段会覆盖前面的画面")
+
+    return errors, warnings
+
+
+def resolve(plan):
+    """把计划展开成绝对时间轴，不触碰剪映。"""
+    out = {"project": plan["project"], "timeline": []}
+    for track in plan["tracks"]:
+        name = track.get("name") or f"{track['type'].title()}Track"
+        for clip in track["clips"]:
+            item = {
+                "track": name,
+                "type": track["type"],
+                "at": fmt_time(parse_time(clip.get("at", 0))),
+                "duration": fmt_time(parse_time(clip["duration"])),
+            }
+            if track["type"] in ("video", "audio"):
+                item["src"] = os.path.expanduser(clip["src"])
+                item["source_in"] = fmt_time(parse_time(clip.get("source_in", 0)))
+            elif track["type"] == "text":
+                item["text"] = clip["text"]
+                if clip.get("anim_in"):
+                    item["anim_in"] = clip["anim_in"]
+            else:
+                item["effect"] = clip["effect"]
+            out["timeline"].append(item)
+    return out
+
+
+def build(plan):
+    from jy_wrapper import JyProject  # 延迟导入，dry-run 不需要重依赖
+
+    project = plan["project"]
+    jy = JyProject(
+        project["name"],
+        width=int(project.get("width", 1920)),
+        height=int(project.get("height", 1080)),
+        overwrite=bool(project.get("overwrite", True)),
+    )
+
+    for track in plan["tracks"]:
+        ttype = track["type"]
+        track_name = track.get("name") or f"{ttype.title()}Track"
+        for clip in track["clips"]:
+            at = fmt_time(parse_time(clip.get("at", 0)))
+            dur = fmt_time(parse_time(clip["duration"]))
+
+            if ttype == "video":
+                jy.add_media_safe(
+                    os.path.expanduser(clip["src"]), at, dur, track_name,
+                    source_start=fmt_time(parse_time(clip.get("source_in", 0))),
+                )
+            elif ttype == "audio":
+                jy.add_audio_safe(os.path.expanduser(clip["src"]), at, dur, track_name)
+            elif ttype == "text":
+                jy.add_text_simple(clip["text"], at, dur, track_name,
+                                        anim_in=clip.get("anim_in"))
+            elif ttype == "effect":
+                jy.add_effect_simple(clip["effect"], at, dur, track_name)
+
+    result = jy.save()
+
+    export_hint = plan.get("export")
+    if export_hint:
+        hint_dir = os.path.join(ROOT, "work", project["name"])
+        os.makedirs(hint_dir, exist_ok=True)
+        hint_path = os.path.join(hint_dir, "export_hint.json")
+        with open(hint_path, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "note": "macOS 不支持自动导出，请在剪映界面按下列参数导出",
+                    "target_path": export_hint.get("path"),
+                    "resolution": export_hint.get("resolution", "1080p"),
+                    "fps": export_hint.get("fps", 30),
+                    "format": export_hint.get("format", "mp4"),
+                },
+                f, ensure_ascii=False, indent=2,
+            )
+        result["export_hint"] = hint_path
+
+    return result
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("action", choices=["validate", "build"])
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+
+    with open(os.path.expanduser(args.plan), encoding="utf-8") as f:
+        plan = json.load(f)
+
+    errors, warnings = validate(plan)
+    for w in warnings:
+        print(f"[warn] {w}", file=sys.stderr)
+
+    if errors:
+        print(json.dumps({"status": "invalid", "errors": errors}, ensure_ascii=False, indent=2))
+        return 1
+
+    if args.action == "validate":
+        print(json.dumps({"status": "valid", "warnings": warnings}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.dry_run:
+        print(json.dumps({"status": "resolved", **resolve(plan)}, ensure_ascii=False, indent=2))
+        return 0
+
+    result = build(plan)
+    print(json.dumps({"status": "built", **result}, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

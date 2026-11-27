@@ -1,5 +1,25 @@
 # Changelog
- 
+
+## v0.1.0 - 2026-11-27
+
+本项目从此版本起独立演进，基线为上游 jianying-editor-skill 1.7.0。
+
+- **计划式执行层**：新增 `scripts/plan_builder.py`，把 plan.json 校验后编译成草稿。
+  支持 video、audio、text、effect 四类轨道，支持 `3s`、`00:00:03`、数字秒三种时间写法，
+  同轨重叠给出告警。新增 `docs/PLAN_SPEC.md` 说明格式。
+- **版本锁定**：新增 `config/pinned.json` 与 `scripts/version_guard.py`，锁定剪映 11.5.0。
+  版本漂移时直接阻断，避免脚本静默失效。
+- **本地版智能包装**：新增 `scripts/smart_pack.py`，从 SRT 按可解释规则挑重点句，
+  生成花字计划片段，并给出音效建议（建议与执行分开，不假装已加）。
+- **合规重构**：新增 `THIRD_PARTY_NOTICES.md`，按 MIT 与 Apache-2.0 要求保留上游声明，
+  并记录本项目改动。
+- **能力对照**：新增 `docs/CAPABILITY_MATRIX.md`，逐项标注与官方剪映 MCP 的差距。
+- **身份独立**：SKILL.md 更名为 jianying-studio，README 重写为本项目说明。
+
+修复：
+- `plan_builder.py` 中项目对象与计划字典变量混淆，导致写入草稿时报 AttributeError。
+- `smart_pack.py` 误把音效索引表的表头当作素材 ID，且输出片段未按时间排序。
+
 ## v1.7.0 - 2026-09-11
 - **Draft Self-containment & Media Missing Fix** (Contributed by @shaozheliu, #23):
   - Fixed JianYing Pro 5.9+ "media missing" error caused by empty `local_material_id` and external transient file cleanup.

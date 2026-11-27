@@ -1,0 +1,8 @@
+{
+  "jianying_version": "11.5.0",
+  "bundle_id": "com.lemon.lvpro",
+  "app_path": "/Applications/VideoFusion-macOS.app",
+  "draft_root": "~/Movies/JianyingPro/User Data/Projects/com.lveditor.draft",
+  "locked_at": "2026-11-27",
+  "note": "锁版本是为了保证草稿协议稳定。升级剪映前先跑 scripts/version_guard.py 与回归用例。"
+}

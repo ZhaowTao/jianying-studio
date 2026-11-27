@@ -1,0 +1,39 @@
+{
+  "plan_version": "0.1",
+  "project": {
+    "name": "jianying_studio_demo",
+    "width": 1920,
+    "height": 1080,
+    "overwrite": true
+  },
+  "tracks": [
+    {
+      "type": "video",
+      "name": "VideoTrack",
+      "clips": [
+        { "src": "assets/video.mp4", "at": "0s", "duration": "5s", "source_in": "0s" }
+      ]
+    },
+    {
+      "type": "audio",
+      "name": "AudioTrack",
+      "clips": [
+        { "src": "assets/audio.mp3", "at": "0s", "duration": "5s" }
+      ]
+    },
+    {
+      "type": "text",
+      "name": "Subtitles",
+      "clips": [
+        { "text": "计划驱动的剪辑", "at": "0.5s", "duration": "2s", "anim_in": "冲屏位移" },
+        { "text": "同一份计划重放结果一致", "at": "2.8s", "duration": "2s" }
+      ]
+    }
+  ],
+  "export": {
+    "path": "~/Movies/jianying_studio_demo.mp4",
+    "resolution": "1080p",
+    "fps": 30,
+    "format": "mp4"
+  }
+}
