@@ -19,11 +19,14 @@ description: 剪映草稿自动化的计划式工具链。把剪辑意图编译�
 
 ```
 自然语言需求  →  plan.json  →  validate  →  build  →  打开剪映确认
+                                              ↓
+                                    剪映里手调  →  absorb_draft  →  计划更新
 ```
 
 - `validate`：只做结构、路径、时间与时序校验，不碰剪映，失败会逐条指出位置
 - `build --dry-run`：只把相对时间展开成绝对时间轴，方便先审
-- `build`：真正写草稿，完成后输出 `work/<项目名>/export_hint.json`
+- `build`：真正写草稿，完成后输出 `work/<项目名>/export_hint.json`，并自动生成审片卡 `review.md`
+- `absorb_draft`：把在剪映里手调过的草稿读回成 plan，手调成果不会在下次重建时丢掉
 
 同一份计划重放结果一致。这是本项目相对会话式 Agent 的核心优势，不要绕过它去临时写脚本。
 
@@ -40,6 +43,7 @@ description: 剪映草稿自动化的计划式工具链。把剪辑意图编译�
 | 重点句包装 | `scripts/smart_pack.py` |
 | 审片卡与风险体检 | `scripts/preflight.py` |
 | 版本差异对比 | `scripts/plan_diff.py` |
+| 草稿回读成计划 | `scripts/absorb_draft.py` |
 | 口播粗剪 | `scripts/smart_rough_cut.py` |
 | 影视解说成片 | `scripts/movie_commentary_builder.py` |
 | 录屏与智能变焦 | `rules/recording.md` + `tools/recording/recorder.py` |

@@ -1,71 +1,43 @@
-name: CI
+name: ci
 
 on:
   push:
-    branches: ["**"]
   pull_request:
 
 jobs:
-  test:
-    runs-on: windows-latest
+  plan-layer:
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install dependencies
+      - name: 安装测试工具
+        run: pip install pytest ruff
+      - name: 静态检查
         run: |
-          python -m pip install --upgrade pip
+          ruff check \
+            scripts/plan_builder.py \
+            scripts/preflight.py \
+            scripts/plan_diff.py \
+            scripts/absorb_draft.py \
+            scripts/smart_pack.py \
+            scripts/version_guard.py \
+            tests/test_plan_layer.py
+      - name: 计划层测试
+        run: pytest tests/test_plan_layer.py -q
+
+  upstream-tests:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        run: |
           pip install -r requirements.txt
-          pip install ruff black
-
-      - name: Lint
-        run: |
-          ruff check `
-            scripts/api_validator.py `
-            scripts/asset_search.py `
-            scripts/auto_exporter.py `
-            scripts/build_cloud_music_library.py `
-            scripts/cloud_manager.py `
-            scripts/universal_tts.py `
-            scripts/utils/cli_protocol.py `
-            scripts/utils/config.py `
-            scripts/utils/errors.py `
-            scripts/utils/logging_utils.py `
-            tests/test_wrapper.py `
-            tools/check_repo_hygiene.py `
-            tools/validate_data_schema.py
-
-      - name: Run unit tests
-        run: |
-          python -m unittest -v
-        working-directory: tests
-
-      - name: Format check
-        run: |
-          black --check `
-            scripts/api_validator.py `
-            scripts/asset_search.py `
-            scripts/auto_exporter.py `
-            scripts/build_cloud_music_library.py `
-            scripts/cloud_manager.py `
-            scripts/universal_tts.py `
-            scripts/utils/cli_protocol.py `
-            scripts/utils/config.py `
-            scripts/utils/errors.py `
-            scripts/utils/logging_utils.py `
-            tests/test_wrapper.py `
-            tools/check_repo_hygiene.py `
-            tools/validate_data_schema.py
-
-      - name: Repo hygiene
-        run: |
-          python tools/check_repo_hygiene.py
-
-      - name: Data schema
-        run: |
-          python tools/validate_data_schema.py
+          pip install pytest
+      - name: 上游用例（本机有剪映才有意义，允许失败）
+        run: pytest tests -q

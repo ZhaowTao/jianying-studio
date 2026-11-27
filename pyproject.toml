@@ -1,3 +1,17 @@
+[project]
+name = "jianying-studio"
+version = "0.3.0"
+description = "Plan-driven JianYing draft automation for macOS: build, review, diff, and read drafts back"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = ["jianying", "capcut", "video-editing", "draft", "automation"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "License :: OSI Approved :: MIT License",
+]
+
 [tool.black]
 line-length = 100
 target-version = ["py312"]
@@ -13,3 +27,7 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 "scripts/vendor/**" = ["ALL"]
 "assets/**" = ["ALL"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

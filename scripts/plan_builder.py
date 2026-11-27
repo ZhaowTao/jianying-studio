@@ -182,8 +182,47 @@ def stage_materials(draft_path):
     return staged
 
 
+def _prestage_sources(plan):
+    """把位于任意剪映草稿目录内的素材先拷到临时区再构建。
+
+    覆盖重建同名项目时，剪映草稿目录会先被清空，素材跟着消失。
+    回读出来的 plan 正好指向旧草稿内，不先挪出来就会自吞，而且不报错。
+    """
+    import copy
+    import hashlib
+    import shutil
+
+    plan2 = copy.deepcopy(plan)
+    name = plan.get("project", {}).get("name", "draft")
+    stage_dir = os.path.join(ROOT, "work", name, "_instage")
+    moved, missing = [], []
+
+    for track in plan2["tracks"]:
+        for clip in track.get("clips", []):
+            src = clip.get("src")
+            if not src:
+                continue
+            ap = os.path.realpath(os.path.expanduser(src))
+            if "com.lveditor.draft" not in ap:
+                continue
+            if not os.path.isfile(ap):
+                missing.append(src)
+                continue
+            os.makedirs(stage_dir, exist_ok=True)
+            digest = hashlib.sha1(ap.encode("utf-8")).hexdigest()[:16]
+            target = os.path.join(stage_dir, f"{digest}{os.path.splitext(ap)[1]}")
+            if not os.path.exists(target):
+                shutil.copy2(ap, target)
+            clip["src"] = target
+            moved.append({"from": ap, "to": target})
+
+    return plan2, moved, missing
+
+
 def build(plan):
     from jy_wrapper import JyProject  # 延迟导入，dry-run 不需要重依赖
+
+    plan, moved, missing = _prestage_sources(plan)
 
     project = plan["project"]
     jy = JyProject(
@@ -253,6 +292,21 @@ def build(plan):
                 f, ensure_ascii=False, indent=2,
             )
         result["export_hint"] = hint_path
+
+    # 构建结果核对：素材没落进草稿就不许报成功
+    draft_dir = result.get("draft_path") or ""
+    materials_dir = os.path.join(draft_dir, "materials")
+    expected = [c["src"] for t in plan["tracks"] for c in t["clips"] if c.get("src")]
+    unfilled = [s for s in expected if not os.path.isfile(os.path.expanduser(s))]
+    unfilled.extend(missing)
+    landed = os.listdir(materials_dir) if os.path.isdir(materials_dir) else []
+    if unfilled or (expected and not landed):
+        result["status"] = "FAILED"
+        result["errors"] = {
+            "missing_sources": unfilled,
+            "materials_in_draft": landed,
+            "hint": "素材没进草稿，先确认路径存在；源在旧草稿目录里时请先回读再构建",
+        }
 
     # 审片卡：人必须过一遍成片，这里先替他找出该看的地方
     try:

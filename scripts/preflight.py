@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from plan_builder import fmt_time, parse_time, validate  # noqa: E402
+from plan_builder import parse_time, validate  # noqa: E402
 
 DURATION_CACHE = {}
 
