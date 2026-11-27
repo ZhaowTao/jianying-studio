@@ -7,3 +7,5 @@ out/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+__jycache__/
+assets/__jycache__/
